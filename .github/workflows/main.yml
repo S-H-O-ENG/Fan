@@ -11,7 +11,7 @@ jobs:
     name: Host Core & Menu Unit Tests (-fno-exceptions)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install host build tools
         run: |
@@ -23,7 +23,8 @@ jobs:
           cmake -S . -B build-host -G Ninja -DPS4_FAN_BUILD_TESTS=ON -DPS4_FAN_TARGET_PS4=OFF
           cmake --build build-host
           ctest --test-dir build-host --output-on-failure
-      build-pkg:
+
+  build-pkg:
     name: Build PS4 .pkg (OpenOrbis + PkgTool.Core)
     needs: host-tests
     runs-on: ubuntu-latest
@@ -42,7 +43,6 @@ jobs:
         run: |
           mkdir -p "$OO_PS4_TOOLCHAIN" "$PKGTOOL_DIR" /tmp/dl
 
-          # Reemplaza estos Secrets con las URLs exactas de los releases (o sube los paquetes a un runner/caché)
           : "${OPENORBIS_URL:?Configura el secret OPENORBIS_URL con el .tar/.tar.gz de OpenOrbis}"
           : "${PKGTOOL_URL:?Configura el secret PKGTOOL_URL con PkgTool.Core-linux-x64-0.2.231.zip}"
 
@@ -75,5 +75,5 @@ jobs:
             *.pkg
           if-no-files-found: error
 
-  # NOTE: PS4 .pkg compilation job requires OpenOrbis-PS4-Toolchain + LibOrbisPkg
-  # and must be verified against real console hardware before publishing releases.
+# NOTE: PS4 .pkg compilation job requires OpenOrbis-PS4-Toolchain + LibOrbisPkg
+# and must be verified against real console hardware before publishing releases.
