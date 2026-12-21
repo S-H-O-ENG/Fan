@@ -70,6 +70,15 @@ jobs:
           ls -la "$OO_PS4_TOOLCHAIN"
           make -f Makefile.orbis clean || true
           make -f Makefile.orbis eboot OO_PS4_TOOLCHAIN="$OO_PS4_TOOLCHAIN"
+
+          SSL_LIB="$(find /usr/lib /lib -name 'libssl.so*' 2>/dev/null | head -n 1 || true)"
+          echo "Detected libssl: ${SSL_LIB:-none}"
+          if [ -n "$SSL_LIB" ]; then
+            SSL_DIR="$(dirname "$SSL_LIB")"
+            [ -e "$SSL_DIR/libssl.so.1.1" ] || sudo ln -sf "$SSL_LIB" "$SSL_DIR/libssl.so.1.1"
+            sudo ldconfig || true
+          fi
+
           PATH="$PKGTOOL_DIR:$PATH" bash pkg/build_pkg.sh
 
       - name: Upload .pkg artifact
