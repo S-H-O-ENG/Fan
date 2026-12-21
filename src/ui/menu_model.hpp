@@ -27,7 +27,7 @@ class MenuModel {
  public:
   // 40% (no bin), 50..80% (7 bins), 90% (no bin), 100% (no bin), Stock (1 bin)
   static constexpr size_t kItemCount =
-      kAllowedPercentages.size() + kUnavailablePercentages.size() + 1;
+      kAllowedPercentagesCount + kUnavailablePercentagesCount + 1;
 
   MenuModel();
 
