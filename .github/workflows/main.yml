@@ -62,6 +62,8 @@ jobs:
 
       - name: Build eboot.bin and .pkg
         run: |
+          ls -la "$OO_PS4_TOOLCHAIN"
+          find "$OO_PS4_TOOLCHAIN" -maxdepth 3 2>/dev/null | head -n 50
           make -f Makefile.orbis clean || true
           make -f Makefile.orbis eboot
           PATH="$PKGTOOL_DIR:$PATH" bash pkg/build_pkg.sh
