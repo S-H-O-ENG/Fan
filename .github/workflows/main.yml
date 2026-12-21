@@ -29,8 +29,8 @@ jobs:
     needs: host-tests
     runs-on: ubuntu-latest
     env:
-      OO_PS4_TOOLCHAIN: ${{ runner.temp }}/openorbis
-      PKGTOOL_DIR: ${{ runner.temp }}/pkgtool
+      OO_PS4_TOOLCHAIN: /tmp/openorbis
+      PKGTOOL_DIR: /tmp/pkgtool
     steps:
       - uses: actions/checkout@v5
 
