@@ -1,0 +1,78 @@
+# OpenOrbis PS4 Toolchain Makefile for PS4 Fan Control (Offline .pkg)
+#
+# TODO(sdk-verify): Adjust tool paths, crt1.o, and library names if your
+# installed OpenOrbis PS4 Toolchain version differs.
+# Requirements:
+#   - OO_PS4_TOOLCHAIN pointing to OpenOrbis-PS4-Toolchain directory
+#   - clang++, ld.lld, and OpenOrbis bin/linux/create-fself (or bin/macos / bin/windows)
+#   - PkgTool.Core (LibOrbisPkg) for .pkg creation (see pkg/build_pkg.sh)
+
+OO_PS4_TOOLCHAIN ?= $(error Set OO_PS4_TOOLCHAIN to your OpenOrbis path)
+
+TARGET     := ps4-fan-control
+BUILD_DIR  := build/orbis
+STAGE_DIR  := pkg/stage
+OUT_ELF    := $(BUILD_DIR)/$(TARGET).elf
+OUT_OELF   := $(BUILD_DIR)/$(TARGET).oelf
+OUT_EBOOT  := $(STAGE_DIR)/eboot.bin
+
+CXX        := clang++
+LD         := ld.lld
+CREATE_FSELF ?= $(OO_PS4_TOOLCHAIN)/bin/linux/create-fself
+
+SRCS := \
+	src/main_ps4.cpp \
+	src/core/fan_config.cpp \
+	src/core/fan_controller.cpp \
+	src/hardware/payload_executor.cpp \
+	src/hardware/payload_fan_backend.cpp \
+	src/ui/menu_model.cpp \
+	src/ui/console_ui_ps4.cpp
+
+OBJS := $(patsubst %.cpp,$(BUILD_DIR)/%.o,$(SRCS))
+
+CXXFLAGS := \
+	--target=x86_64-pc-freebsd12-elf \
+	-std=c++17 \
+	-O2 -Wall -Wextra -Wno-unused-parameter \
+	-fno-exceptions -fno-rtti \
+	-fPIC -funwind-tables \
+	-D__ORBIS__ \
+	-Isrc \
+	-isysroot $(OO_PS4_TOOLCHAIN) \
+	-isystem $(OO_PS4_TOOLCHAIN)/include \
+	-isystem $(OO_PS4_TOOLCHAIN)/include/c++/v1
+
+# Notice: NO SceNet, NO SceNetCtl, NO libSceHttp. 100% offline.
+LDFLAGS := \
+	-m elf_x86_64 -pie \
+	--script $(OO_PS4_TOOLCHAIN)/link.x \
+	--eh-frame-hdr \
+	-L$(OO_PS4_TOOLCHAIN)/lib \
+	$(OO_PS4_TOOLCHAIN)/lib/crt1.o \
+	-lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceUserService
+
+.PHONY: all eboot pkg clean
+
+all: eboot
+
+$(BUILD_DIR)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(OUT_ELF): $(OBJS)
+	@mkdir -p $(dir $@)
+	$(LD) $(OBJS) $(LDFLAGS) -o $@
+
+eboot: $(OUT_ELF)
+	@mkdir -p $(STAGE_DIR)/assets/fan
+	$(CREATE_FSELF) -in=$(OUT_ELF) --out=$(OUT_OELF) --eboot=$(OUT_EBOOT) --paid=0x3800000000000011
+	cp -f Fan/fan50.bin Fan/fan55.bin Fan/fan60.bin Fan/fan65.bin \
+		Fan/fan70.bin Fan/fan75.bin Fan/fan80.bin Fan/fanDefault.bin \
+		$(STAGE_DIR)/assets/fan/
+
+pkg: eboot
+	bash pkg/build_pkg.sh
+
+clean:
+	rm -rf $(BUILD_DIR) $(STAGE_DIR) build/pkg_out
