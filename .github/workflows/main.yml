@@ -1,0 +1,79 @@
+name: Build & Test PS4 Fan Control (Offline)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    name: Host Core & Menu Unit Tests (-fno-exceptions)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build g++
+
+      - name: Configure, build, and run tests
+        run: |
+          cmake -S . -B build-host -G Ninja -DPS4_FAN_BUILD_TESTS=ON -DPS4_FAN_TARGET_PS4=OFF
+          cmake --build build-host
+          ctest --test-dir build-host --output-on-failure
+      build-pkg:
+    name: Build PS4 .pkg (OpenOrbis + PkgTool.Core)
+    needs: host-tests
+    runs-on: ubuntu-latest
+    env:
+      OO_PS4_TOOLCHAIN: ${{ runner.temp }}/openorbis
+      PKGTOOL_DIR: ${{ runner.temp }}/pkgtool
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq make unzip tar curl
+
+      - name: Download & extract OpenOrbis and PkgTool.Core
+        run: |
+          mkdir -p "$OO_PS4_TOOLCHAIN" "$PKGTOOL_DIR" /tmp/dl
+
+          # Reemplaza estos Secrets con las URLs exactas de los releases (o sube los paquetes a un runner/caché)
+          : "${OPENORBIS_URL:?Configura el secret OPENORBIS_URL con el .tar/.tar.gz de OpenOrbis}"
+          : "${PKGTOOL_URL:?Configura el secret PKGTOOL_URL con PkgTool.Core-linux-x64-0.2.231.zip}"
+
+          curl -fsSL "$OPENORBIS_URL" -o /tmp/dl/openorbis.archive
+          case /tmp/dl/openorbis.archive in
+            *.zip) unzip -q /tmp/dl/openorbis.archive -d "$OO_PS4_TOOLCHAIN" ;;
+            *)     tar -xf /tmp/dl/openorbis.archive -C "$OO_PS4_TOOLCHAIN" --strip-components=1 ;;
+          esac
+
+          curl -fsSL "$PKGTOOL_URL" -o /tmp/dl/pkgtool.zip
+          unzip -q /tmp/dl/pkgtool.zip -d "$PKGTOOL_DIR"
+          chmod +x "$PKGTOOL_DIR"/PkgTool.Core 2>/dev/null || true
+          echo "$PKGTOOL_DIR" >> "$GITHUB_PATH"
+        env:
+          OPENORBIS_URL: ${{ secrets.OPENORBIS_URL }}
+          PKGTOOL_URL: ${{ secrets.PKGTOOL_URL }}
+
+      - name: Build eboot.bin and .pkg
+        run: |
+          make -f Makefile.orbis clean || true
+          make -f Makefile.orbis eboot
+          PATH="$PKGTOOL_DIR:$PATH" bash pkg/build_pkg.sh
+
+      - name: Upload .pkg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps4-fan-control-900-pkg
+          path: |
+            pkg/**/*.pkg
+            *.pkg
+          if-no-files-found: error
+
+  # NOTE: PS4 .pkg compilation job requires OpenOrbis-PS4-Toolchain + LibOrbisPkg
+  # and must be verified against real console hardware before publishing releases.
