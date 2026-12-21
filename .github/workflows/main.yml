@@ -29,7 +29,7 @@ jobs:
     needs: host-tests
     runs-on: ubuntu-latest
     env:
-      OO_PS4_TOOLCHAIN: /tmp/openorbis
+      OO_PS4_TOOLCHAIN: /tmp/openorbis/PS4Toolchain
       PKGTOOL_DIR: /tmp/pkgtool
     steps:
       - uses: actions/checkout@v5
@@ -41,16 +41,20 @@ jobs:
 
       - name: Download & extract OpenOrbis and PkgTool.Core
         run: |
-          mkdir -p "$OO_PS4_TOOLCHAIN" "$PKGTOOL_DIR" /tmp/dl
+          mkdir -p /tmp/openorbis "$PKGTOOL_DIR" /tmp/dl
 
           : "${OPENORBIS_URL:?Configura el secret OPENORBIS_URL con el .tar/.tar.gz de OpenOrbis}"
           : "${PKGTOOL_URL:?Configura el secret PKGTOOL_URL con PkgTool.Core-linux-x64-0.2.231.zip}"
 
           curl -fsSL "$OPENORBIS_URL" -o /tmp/dl/openorbis.archive
           case /tmp/dl/openorbis.archive in
-            *.zip) unzip -q /tmp/dl/openorbis.archive -d "$OO_PS4_TOOLCHAIN" ;;
-            *)     tar -xf /tmp/dl/openorbis.archive -C "$OO_PS4_TOOLCHAIN" --strip-components=1 ;;
+            *.zip) unzip -q /tmp/dl/openorbis.archive -d /tmp/openorbis ;;
+            *)     tar -xf /tmp/dl/openorbis.archive -C /tmp/openorbis --strip-components=1 ;;
           esac
+
+          if [ -d /tmp/openorbis/PS4Toolchain/include ]; then
+            ln -sfn /tmp/openorbis/PS4Toolchain/include /tmp/openorbis/include
+          fi
 
           curl -fsSL "$PKGTOOL_URL" -o /tmp/dl/pkgtool.zip
           unzip -q /tmp/dl/pkgtool.zip -d "$PKGTOOL_DIR"
@@ -63,9 +67,8 @@ jobs:
       - name: Build eboot.bin and .pkg
         run: |
           ls -la "$OO_PS4_TOOLCHAIN"
-          find "$OO_PS4_TOOLCHAIN" -maxdepth 3 2>/dev/null | head -n 50
           make -f Makefile.orbis clean || true
-          make -f Makefile.orbis eboot
+          make -f Makefile.orbis eboot OO_PS4_TOOLCHAIN="$OO_PS4_TOOLCHAIN"
           PATH="$PKGTOOL_DIR:$PATH" bash pkg/build_pkg.sh
 
       - name: Upload .pkg artifact
