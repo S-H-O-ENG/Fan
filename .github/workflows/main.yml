@@ -31,6 +31,7 @@ jobs:
     env:
       OO_PS4_TOOLCHAIN: /tmp/openorbis/PS4Toolchain
       PKGTOOL_DIR: /tmp/pkgtool
+      OPENSSL11_DIR: /tmp/openssl11
       DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
     steps:
       - uses: actions/checkout@v5
@@ -40,9 +41,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq make unzip tar curl lld libssl-dev
 
-      - name: Download & extract OpenOrbis and PkgTool.Core
+      - name: Download & extract OpenOrbis, PkgTool.Core, and libssl1.1
         run: |
-          mkdir -p /tmp/openorbis "$PKGTOOL_DIR" /tmp/dl
+          mkdir -p /tmp/openorbis "$PKGTOOL_DIR" "$OPENSSL11_DIR" /tmp/dl
 
           : "${OPENORBIS_URL:?Configura el secret OPENORBIS_URL con el .tar/.tar.gz de OpenOrbis}"
           : "${PKGTOOL_URL:?Configura el secret PKGTOOL_URL con PkgTool.Core-linux-x64-0.2.231.zip}"
@@ -61,24 +62,31 @@ jobs:
           unzip -q /tmp/dl/pkgtool.zip -d "$PKGTOOL_DIR"
           chmod +x "$PKGTOOL_DIR"/PkgTool.Core 2>/dev/null || true
           echo "$PKGTOOL_DIR" >> "$GITHUB_PATH"
+
+          # OpenSSL 1.1.1 (provides ERR_put_error required by PkgTool.Core)
+          LIBSSL11_URL="http://security.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb"
+          if ! curl -fsSL "$LIBSSL11_URL" -o /tmp/dl/libssl1.1.deb; then
+            LIBSSL11_URL="http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2_amd64.deb"
+            curl -fsSL "$LIBSSL11_URL" -o /tmp/dl/libssl1.1.deb
+          fi
+          dpkg-deb -x /tmp/dl/libssl1.1.deb "$OPENSSL11_DIR/pkg"
+          find "$OPENSSL11_DIR/pkg" -name "libssl.so.1.1*" -o -name "libcrypto.so.1.1*" \
+            -exec cp -P {} "$OPENSSL11_DIR/" \;
+          ls -la "$OPENSSL11_DIR"
         env:
           OPENORBIS_URL: ${{ secrets.OPENORBIS_URL }}
           PKGTOOL_URL: ${{ secrets.PKGTOOL_URL }}
 
       - name: Build eboot.bin and .pkg
         run: |
+          sudo rm -f /usr/lib/x86_64-linux-gnu/libssl.so.1.1 /lib/x86_64-linux-gnu/libssl.so.1.1
+          sudo ldconfig || true
+
           ls -la "$OO_PS4_TOOLCHAIN"
           make -f Makefile.orbis clean || true
           make -f Makefile.orbis eboot OO_PS4_TOOLCHAIN="$OO_PS4_TOOLCHAIN"
 
-          SSL_LIB="$(find /usr/lib /lib -name 'libssl.so*' 2>/dev/null | head -n 1 || true)"
-          echo "Detected libssl: ${SSL_LIB:-none}"
-          if [ -n "$SSL_LIB" ]; then
-            SSL_DIR="$(dirname "$SSL_LIB")"
-            [ -e "$SSL_DIR/libssl.so.1.1" ] || sudo ln -sf "$SSL_LIB" "$SSL_DIR/libssl.so.1.1"
-            sudo ldconfig || true
-          fi
-
+          export LD_LIBRARY_PATH="$OPENSSL11_DIR:${LD_LIBRARY_PATH:-}"
           PATH="$PKGTOOL_DIR:$PATH" bash pkg/build_pkg.sh
 
       - name: Upload .pkg artifact
