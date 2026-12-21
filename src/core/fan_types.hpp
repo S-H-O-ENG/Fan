@@ -1,7 +1,6 @@
 #ifndef PS4_FAN_CONTROL_CORE_FAN_TYPES_HPP
 #define PS4_FAN_CONTROL_CORE_FAN_TYPES_HPP
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -18,14 +17,18 @@ constexpr const char* kSafetyWarningText =
 // Stock maps to Fan/fanDefault.bin.
 // NOTE: Without source code for these .bin files, verify on real hardware
 // whether they represent fan duty % or thermal threshold (degC).
-constexpr std::array<int, 7> kAllowedPercentages = {
+constexpr int kAllowedPercentages[] = {
     50, 55, 60, 65, 70, 75, 80
 };
+constexpr std::size_t kAllowedPercentagesCount =
+    sizeof(kAllowedPercentages) / sizeof(kAllowedPercentages[0]);
 
 // Percentages shown in the UI as unavailable because no matching .bin exists.
-constexpr std::array<int, 3> kUnavailablePercentages = {
+constexpr int kUnavailablePercentages[] = {
     40, 90, 100
 };
+constexpr std::size_t kUnavailablePercentagesCount =
+    sizeof(kUnavailablePercentages) / sizeof(kUnavailablePercentages[0]);
 
 // Default local config file path on PS4.
 // NOTE: Inside a standard retail/homebrew .pkg sandbox, /data may not be
@@ -74,8 +77,8 @@ struct FanResult {
 };
 
 constexpr bool is_valid_fan_percent(int percent) {
-  for (int allowed : kAllowedPercentages) {
-    if (allowed == percent) {
+  for (std::size_t i = 0; i < kAllowedPercentagesCount; ++i) {
+    if (kAllowedPercentages[i] == percent) {
       return true;
     }
   }
