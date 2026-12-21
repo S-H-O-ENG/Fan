@@ -10,6 +10,10 @@
 #include <orbis/UserService.h>
 #include <orbis/VideoOut.h>
 #include <orbis/libkernel.h>
+#ifndef ORBIS_VIDEO_OUT_PIXEL_FORMAT_A8R8G8B8_SRGB
+#define ORBIS_VIDEO_OUT_PIXEL_FORMAT_A8R8G8B8_SRGB 0
+#endif
+#else
 #include <unistd.h>
 #endif
 
@@ -172,7 +176,7 @@ void ConsoleUiPs4::run(FanController& controller, MenuModel& menu) {
     active_buffer_ = (active_buffer_ + 1) % kBufferCount;
 
     // Simple pacing so the loop never burns 100% CPU if VSYNC returns early.
-    ::usleep(16000);
+    sceKernelUsleep(16000);
   }
 #endif
 }
