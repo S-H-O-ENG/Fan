@@ -3,9 +3,6 @@ set -euo pipefail
 
 # Packages pkg/stage/eboot.bin + sce_sys assets into an installable PS4 fake .pkg.
 # Requires: PkgTool.Core (from LibOrbisPkg) in PATH or PKGTOOL env var.
-#
-# TODO(sdk-verify): Verify exact PkgTool.Core subcommand flags for your version.
-# This script does NOT run without OpenOrbis + LibOrbisPkg installed.
 
 PKGTOOL="${PKGTOOL:-PkgTool.Core}"
 STAGE_DIR="pkg/stage"
@@ -17,6 +14,7 @@ TITLE_ID="PSFC00001"
 CONTENT_ID="IV0000-PSFC00001_00-PS4FANCTRL000001"
 TITLE="PS4 Fan Control (Offline)"
 APP_VER="02.00"
+PASSCODE="00000000000000000000000000000000"
 
 if [[ ! -f "${STAGE_DIR}/eboot.bin" ]]; then
   echo "ERROR: Falta ${STAGE_DIR}/eboot.bin. Ejecuta primero: make -f Makefile.orbis eboot" >&2
@@ -72,19 +70,40 @@ for bin_name in "${FAN_BINS[@]}"; do
   cp -f "${FAN_SRC_DIR}/${bin_name}" "${FAN_STAGE_DIR}/${bin_name}"
 done
 
-# Create GP4 project manifest
-"${PKGTOOL}" gp4_proj_create --volume_type pkg_ps4_app --content_id "${CONTENT_ID}" \
-  --passcode 00000000000000000000000000000000 --storage_type digital50 --app_type full \
-  --app_path "${STAGE_DIR}/eboot.bin" --out "${GP4_FILE}"
-
-"${PKGTOOL}" gp4_file_add "${STAGE_DIR}/eboot.bin" "eboot.bin" "${GP4_FILE}"
-"${PKGTOOL}" gp4_file_add "${SFO_FILE}" "sce_sys/param.sfo" "${GP4_FILE}"
-for bin_name in "${FAN_BINS[@]}"; do
-  "${PKGTOOL}" gp4_file_add "${FAN_STAGE_DIR}/${bin_name}" "assets/fan/${bin_name}" "${GP4_FILE}"
-done
-if [[ -f "${SCE_SYS_DIR}/icon0.png" ]]; then
-  "${PKGTOOL}" gp4_file_add "${SCE_SYS_DIR}/icon0.png" "sce_sys/icon0.png" "${GP4_FILE}"
-fi
+# Generate GP4 project manifest directly (PkgTool.Core has no gp4_proj_create verb)
+{
+  cat <<EOF
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<psproject fmt="gp4" version="1000">
+  <volume>
+    <volume_type>pkg_ps4_app</volume_type>
+    <volume_id>PS4VOLUME</volume_id>
+    <volume_ts>2026-01-01 00:00:00</volume_ts>
+    <package content_id="${CONTENT_ID}" passcode="${PASSCODE}" storage_type="digital50" app_type="full"/>
+    <chunk_info chunk_count="1" scenario_count="1">
+      <chunks>
+        <chunk id="0" layer_no="0" label="Default"/>
+      </chunks>
+      <scenarios default_id="0">
+        <scenario id="0" type="sp" initial_chunk_count="1" label="Default">0</scenario>
+      </scenarios>
+    </chunk_info>
+  </volume>
+  <files img_no="0">
+    <file targ_path="eboot.bin" orig_path="pkg/stage/eboot.bin"/>
+    <file targ_path="sce_sys/param.sfo" orig_path="pkg/stage/sce_sys/param.sfo"/>
+EOF
+  if [[ -f "${SCE_SYS_DIR}/icon0.png" ]]; then
+    echo '    <file targ_path="sce_sys/icon0.png" orig_path="pkg/stage/sce_sys/icon0.png"/>'
+  fi
+  for bin_name in "${FAN_BINS[@]}"; do
+    echo "    <file targ_path=\"assets/fan/${bin_name}\" orig_path=\"pkg/stage/assets/fan/${bin_name}\"/>"
+  done
+  cat <<EOF
+  </files>
+</psproject>
+EOF
+} > "${GP4_FILE}"
 
 # Build final fake .pkg
 "${PKGTOOL}" pkg_build "${GP4_FILE}" "${OUT_DIR}"
